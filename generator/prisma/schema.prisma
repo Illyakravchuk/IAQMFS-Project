@@ -1,0 +1,60 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model CleanedReading {
+  id          Int      @id @default(autoincrement())
+  sensorId    Int
+  timestamp   DateTime @default(now())
+
+  pm25        Float
+  co2         Float
+  no2         Float
+  temperature Float
+  humidity    Float
+
+  @@index([timestamp]) 
+  @@index([sensorId])
+}
+
+model Device {
+  id                 Int                 @id
+  name               String?
+  aggregatedReadings AggregatedReading[]
+}
+
+model AggregatedReading {
+  id            Int      @id @default(autoincrement())
+  
+  deviceId      Int
+  device        Device   @relation(fields: [deviceId], references: [id]) 
+
+  fromTimestamp DateTime
+  toTimestamp   DateTime
+
+  avgTemp       Float
+  avgCo2        Float
+  avgPm25       Float
+  avgHumidity   Float    
+  avgNo2        Float    
+  createdAt     DateTime @default(now())
+}
+
+model Forecast {
+  id             Int      @id @default(autoincrement())
+  sensorId       Int
+  timestamp      DateTime 
+  pm25           Float
+  co2            Float
+  temperature    Float
+  humidity       Float    
+  no2            Float    
+  createdAt      DateTime @default(now()) 
+
+  @@index([sensorId])
+}

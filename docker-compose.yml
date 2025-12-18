@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: eco_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - eco-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  fog:
+    build: ./generator
+    container_name: eco_fog
+    command: sh -c "npx prisma db push && node seed_database.js && npx nodemon --watch src --watch ml_service -e js,py src/fog.js"
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3002:3002"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres?schema=public
+      EDGE_URL: http://edge:3001/edge/ingest
+    volumes:
+      - ./generator:/app      
+      - /app/node_modules      
+      - /app/ml_service        
+    networks:
+      - eco-network
+
+  edge:
+    build: ./generator
+    container_name: eco_edge
+    command: npx nodemon --watch src src/edge.js
+    restart: always
+    ports:
+      - "3001:3001"
+    environment:
+      FOG_URL: http://fog:3002/fog/ingest
+    volumes:
+      - ./generator:/app      
+      - /app/node_modules
+    networks:
+      - eco-network
+
+  generator:
+    build: ./generator
+    container_name: eco_generator
+    command: npx nodemon --watch src src/index.js
+    restart: always
+    depends_on:
+      - edge
+    ports:
+      - "3005:3005"
+    environment:
+      EDGE_URL: http://edge:3001/edge/ingest
+    volumes:
+      - ./generator:/app       
+      - /app/node_modules
+    networks:
+      - eco-network
+
+  client:
+      build: ./client
+      container_name: eco_client
+      depends_on:
+        - fog
+      ports:
+        - "3000:3000"
+      environment:
+        - WATCHPACK_POLLING=true
+        - REACT_APP_API_URL=http://localhost:3002
+        - VITE_POLLING=true 
+      volumes:
+        - ./client:/app      
+        - /app/node_modules  
+      stdin_open: true
+      tty: true
+      networks:
+        - eco-network
+
+volumes:
+  pg_data:
+
+networks:
+  eco-network:
+    driver: bridge
